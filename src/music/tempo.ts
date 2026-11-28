@@ -1,30 +1,32 @@
 /**
- * The tempo follows the stage: slow in the dark, a little faster as the jazz
- * warms up, up to trance speed at the peak. The player changes tempo live
- * (no restart), so the page eases towards each stage's tempo and the music
- * speeds up and slows down gradually. Pure.
+ * The tempo follows the stage. The pulse stays slow (80-88 BPM, a beat is 24
+ * rows): the jazz swings on it, and the drum'n'bass runs in double time over
+ * it, ~172 felt. So the music gets livelier by density and a little by tempo,
+ * never by a jump. The player changes tempo live (no restart); the page eases
+ * towards each stage's tempo. Pure.
  */
 
 /** Beats per minute per section (cue name); a section not listed keeps the song's tempo */
 export const SECTION_BPM: Readonly<Record<string, number>> = {
-  void: 84,
-  nebula: 84,
-  pulse: 86,
-  drift: 90,
-  constellation: 94,
-  bloom: 97,
-  dream: 100,
-  ignite: 110,
-  orbit: 118,
-  lift: 122,
-  surge: 125,
-  euphoria: 126,
-  breakdown: 122,
-  afterglow: 86,
+  void: 80,
+  nebula: 80,
+  pulse: 82,
+  drift: 84,
+  constellation: 86,
+  bloom: 87,
+  dream: 88,
+  // drum'n'bass, felt at twice these
+  ignite: 86,
+  orbit: 86,
+  current: 87,
+  undertow: 87,
+  nova: 87,
+  breakdown: 86,
+  afterglow: 82,
 };
 
 /** BPM per second, at most: a stage change takes a few bars to settle */
-export const MAX_BPM_PER_SECOND = 2.2;
+export const MAX_BPM_PER_SECOND = 1;
 
 export function targetBpm(section: string | null, songBpm: number): number {
   return (section && SECTION_BPM[section]) || songBpm;

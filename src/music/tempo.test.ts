@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { easeBpm, MAX_BPM_PER_SECOND, SECTION_BPM, targetBpm } from './tempo';
 
 describe('tempo', () => {
-  it('climbs from the void to trance speed at the peak', () => {
+  it('warms up from the void, and holds a slow pulse the drum and bass doubles', () => {
     expect(SECTION_BPM.void).toBeLessThan(SECTION_BPM.dream);
-    expect(SECTION_BPM.dream).toBeLessThan(SECTION_BPM.orbit);
-    expect(SECTION_BPM.euphoria).toBeGreaterThanOrEqual(124);
+    for (const stage of ['ignite', 'orbit', 'current', 'undertow', 'nova', 'breakdown']) {
+      expect(SECTION_BPM[stage] * 2, stage).toBeGreaterThanOrEqual(170);
+      expect(SECTION_BPM[stage] * 2, stage).toBeLessThanOrEqual(176);
+    }
   });
 
   it('keeps the song tempo for an unknown section', () => {
@@ -15,18 +17,18 @@ describe('tempo', () => {
   });
 
   it('eases towards the target, no faster than the limit', () => {
-    let bpm = 100;
+    let bpm = 80;
     for (let t = 0; t < 1000; t += 16) {
-      const next = easeBpm(bpm, 126, 16);
+      const next = easeBpm(bpm, 88, 16);
       expect(next - bpm).toBeLessThanOrEqual((MAX_BPM_PER_SECOND * 16) / 1000 + 1e-9);
       bpm = next;
     }
-    expect(bpm).toBeGreaterThan(100);
-    for (let t = 0; t < 60000; t += 16) bpm = easeBpm(bpm, 126, 16);
-    expect(bpm).toBe(126);
+    expect(bpm).toBeGreaterThan(80);
+    for (let t = 0; t < 60000; t += 16) bpm = easeBpm(bpm, 88, 16);
+    expect(bpm).toBe(88);
   });
 
   it('slows down the same way', () => {
-    expect(easeBpm(126, 86, 1000)).toBeCloseTo(126 - MAX_BPM_PER_SECOND, 6);
+    expect(easeBpm(88, 80, 1000)).toBeCloseTo(88 - MAX_BPM_PER_SECOND, 6);
   });
 });

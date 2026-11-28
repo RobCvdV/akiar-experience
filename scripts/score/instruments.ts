@@ -105,13 +105,15 @@ const SPECS: Record<InstrumentName, Spec> = {
       const band = b.add('filter', { mode: BANDPASS, cutoff: 2600, q: 0.6, modDepth: 0.5 });
       b.wire(n, band, 'in');
       b.wire(env(b, 0.001, 0.12, 0, 0.1), band, 'cutoffMod');
+      // played hard it turns into a snare: brighter, with a body that the volume brings in
+      b.wire(b.volume, band, 'cutoffMod', 0.5);
       const tone = vca(
         b,
-        b.add('dxop', { freqMode: 1, fixedHz: 210 }),
-        env(b, 0.001, 0.07, 0, 0.04),
-        0.25,
+        vca(b, b.add('dxop', { freqMode: 1, fixedHz: 210 }), env(b, 0.001, 0.09, 0, 0.05)),
+        b.volume,
+        0.55,
       );
-      widen(b, mix(b, vca(b, band, env(b, 0.006, 0.26, 0.05, 0.2), 1.2), tone), 1.3);
+      widen(b, mix(b, vca(b, band, env(b, 0.003, 0.22, 0.05, 0.16), 1.2), tone), 1.3);
     },
   },
   // A ride with a bell in it: metallic FM over bright noise, a long fade.
@@ -127,7 +129,8 @@ const SPECS: Record<InstrumentName, Spec> = {
       b.wire(b.add('noise'), hp, 'in');
       const metal = b.add('filter', { mode: HIGHPASS, cutoff: 3000, q: 0.7 });
       b.wire(mix(b, vca(b, bell, env(b, 0.001, 0.5, 0, 0.4), 0.18), hp), metal, 'in');
-      mono(b, vca(b, metal, env(b, 0.001, 0.32, 0, 0.3), 0.5));
+      // it rings as long as its note: long in the jazz, a tight hat in the drum'n'bass
+      mono(b, vca(b, metal, env(b, 0.001, 0.32, 0, 0.05), 0.5));
     },
   },
   // Tuned ticks: a woodblock-like ping that follows the note.
@@ -224,7 +227,7 @@ const SPECS: Record<InstrumentName, Spec> = {
       widen(b, vca(b, mix(b, s, t), env(b, 0.07, 0.6, 0.75, 0.9)), 1.2);
     },
   },
-  // The trance sixteenths: a DX saw through a resonant lowpass that a short
+  // The drum'n'bass sixteenths: a DX saw through a resonant lowpass that a short
   // envelope plucks open, and the note's volume opens further: accents and
   // volume ramps are heard as filter sweeps.
   Seq: {

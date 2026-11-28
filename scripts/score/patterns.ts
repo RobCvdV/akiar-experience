@@ -1,20 +1,20 @@
 /**
- * The patterns, stage by stage. The song runs at 12 rows per beat, so both
- * straight sixteenths (3 rows, the trance stages) and swung triplet eighths
- * (rows 0 and 8 of a beat, the jazz stages) fit. The jazz parts are written
- * in sixths of a beat (`JAZZ`: 24 to a bar) and doubled on the way out; the
- * trance parts in rows (`TRANCE`: 48 to a bar). A seeded random keeps the
- * drums loose (ghosts, skipped hits, pickups) but the same on every build.
+ * The patterns, stage by stage. The song runs at 24 rows per beat of a slow
+ * pulse (80-88 BPM). The jazz swings on it in triplets: its parts are written
+ * in sixths of a beat (`JAZZ`, 24 to a bar) and scaled up. The drum'n'bass
+ * runs in double time over the same pulse (~172 felt): its parts count DnB
+ * sixteenths (`DNB`, 3 rows each, 32 to a bar = two DnB bars). A seeded
+ * random keeps the drums loose but the same on every build.
  */
 import {
   AFTERGLOW,
   BLOOM,
   BREAKDOWN,
-  EUPHORIA,
+  DNB_A,
+  DNB_B,
   IGNITE,
-  SURGE,
-  TRANCE_A,
-  TRANCE_B,
+  NOVA,
+  UNDERTOW,
   type Chord,
   coloursIn,
   D_LYDIAN,
@@ -25,7 +25,7 @@ import {
 } from './harmony';
 import type { InstrumentName } from './instruments';
 
-export const ROWS_PER_BEAT = 12;
+export const ROWS_PER_BEAT = 24;
 /** Rows in a bar of the song */
 export const BAR = ROWS_PER_BEAT * 4;
 
@@ -34,8 +34,9 @@ interface Grid {
   bar: number;
   scale: number;
 }
-const JAZZ: Grid = { bar: 24, scale: 2 };
-const TRANCE: Grid = { bar: 48, scale: 1 };
+const JAZZ: Grid = { bar: 24, scale: 4 };
+/** Drum'n'bass in double time over the same pulse: a unit is a DnB sixteenth (3 rows), two DnB bars to a bar */
+const DNB: Grid = { bar: 32, scale: 3 };
 
 /** Track numbers (1-based) — the same in every pattern */
 export const T = {
@@ -247,7 +248,7 @@ function ride(w: Writer, vol: number, busy: number) {
     for (const r of base) {
       const strong = r % 6 === 0;
       if (!strong && !w.chance(0.55 + busy * 0.4)) continue;
-      w.put(T.ride, at + r, 86, 2, w.human(strong ? vol : vol * 0.65, 0.25));
+      w.put(T.ride, at + r, 86, 4, w.human(strong ? vol : vol * 0.65, 0.25));
     }
     if (w.chance(busy * 0.35)) w.put(T.ride, at + w.pick([2, 8, 14, 20]), 86, 1, vol * 0.4);
   }
@@ -411,107 +412,120 @@ function echoes(w: Writer, vol: number) {
   }
 }
 
-// ── Trance parts (on the row grid: 12 a beat, 3 a sixteenth) ───────────────
+// ── Drum'n'bass parts (in DnB sixteenths: 16 to a DnB bar, 32 to a bar) ─────
 
-/** Four on the floor, from bar `from`; `fadeIn` bars to come up to `vol` */
-function fourFloor(w: Writer, vol: number, from = 0, fadeIn = 0) {
-  for (let bar = from; bar < w.bars; bar++) {
-    const lift = fadeIn > 0 ? Math.min(1, (bar - from + 1) / fadeIn) : 1;
-    for (let beat = 0; beat < 4; beat++) w.put(T.kick, bar * 48 + beat * 12, 36, 4, w.human(vol * lift, 0.06));
+type Hit = [step: number, vol: number];
+/** Kick and snare per DnB bar: [step, volume]; ghosts are the quiet ones */
+interface Beat {
+  kick: Hit[];
+  snare: Hit[];
+}
+
+const BEATS: Record<string, Beat> = {
+  // the two-step: kick on one and the and of three, snare on two and four
+  twoStep: { kick: [[0, 1], [10, 0.9]], snare: [[4, 1], [12, 1]] },
+  rolling: { kick: [[0, 1], [7, 0.6], [10, 0.9]], snare: [[4, 1], [9, 0.3], [12, 1], [15, 0.3]] },
+  // jungle: chopped, the snares tumbling over the bar line
+  jungle: { kick: [[0, 1], [2, 0.5], [10, 0.9], [11, 0.6]], snare: [[4, 1], [7, 0.35], [12, 1], [14, 0.4], [15, 0.3]] },
+  shuffle: { kick: [[0, 1], [6, 0.55], [10, 0.85]], snare: [[4, 1], [8, 0.25], [12, 1], [13, 0.3]] },
+  // half time: one snare a DnB bar, on three
+  half: { kick: [[0, 1], [10, 0.5]], snare: [[8, 1]] },
+};
+
+/** Two DnB bars a bar from `names` (cycled), with a ghost or two of its own now and then */
+function breaks(w: Writer, names: string[], vol: number, from = 0) {
+  for (let half = from * 2; half < w.bars * 2; half++) {
+    const beat = BEATS[names[half % names.length]];
+    const at = half * 16;
+    for (const [step, v] of beat.kick) w.put(T.kick, at + step, 36, 1, w.human(vol * v, 0.06));
+    for (const [step, v] of beat.snare) w.put(T.brush, at + step, 50, 1, w.human(vol * v * 0.95, 0.08));
+    if (w.chance(0.3)) w.put(T.brush, at + w.pick([3, 6, 11, 14]), 50, 1, vol * 0.25);
   }
 }
 
-/** Claps on two and four, a ghost before the four now and then */
-function claps(w: Writer, vol: number) {
+/** Sixteenth hats: offbeat eighths up, the rest soft, a gap now and then */
+function hats16(w: Writer, vol: number, from = 0) {
+  for (let step = from * 32; step < w.rows; step++) {
+    const offbeat = step % 4 === 2;
+    if (!offbeat && w.chance(0.12)) continue;
+    w.put(T.ride, step, 86, 1, w.human(offbeat ? vol : vol * (step % 2 ? 0.4 : 0.6), 0.2));
+  }
+}
+
+/** The sub: the root held, moving with the kick; down an octave where it would sit high */
+function sub(w: Writer, vol: number) {
   for (let bar = 0; bar < w.bars; bar++) {
-    w.put(T.brush, bar * 48 + 12, 50, 4, w.human(vol, 0.06));
-    w.put(T.brush, bar * 48 + 36, 50, 4, w.human(vol, 0.06));
-    if (w.chance(0.4)) w.put(T.brush, bar * 48 + 33, 50, 2, vol * 0.35);
+    let root = w.chords[bar].bass;
+    while (root > 44) root -= 12;
+    const at = bar * 32;
+    w.put(T.bass, at, root, 9, w.human(vol, 0.05));
+    w.put(T.bass, at + 10, w.chance(0.3) ? root + 7 : root, 6, w.human(vol * 0.85, 0.05));
+    w.put(T.bass, at + 16, root, 9, w.human(vol * 0.95, 0.05));
+    w.put(T.bass, at + 26, w.chance(0.5) ? root + 12 : root + 7, 5, w.human(vol * 0.8, 0.05));
   }
 }
 
-/** Open hats on the offbeats; with `sixteenths`, quiet closed ones between */
-function hats(w: Writer, vol: number, sixteenths = 0) {
-  for (let bar = 0; bar < w.bars; bar++) {
-    for (let r = 0; r < 48; r += 3) {
-      if (r % 12 === 6) w.put(T.ride, bar * 48 + r, 86, 4, w.human(vol, 0.08));
-      else if (sixteenths > 0 && r % 12 !== 0 && w.chance(0.85)) w.put(T.ride, bar * 48 + r, 86, 1, w.human(vol * sixteenths, 0.3));
-    }
-  }
-}
-
-/** The offbeat bass; `bounce` adds sixteenth pickups */
-function offbeatBass(w: Writer, vol: number, bounce = 0) {
-  for (let bar = 0; bar < w.bars; bar++) {
-    const root = w.chords[bar].bass + 12;
-    for (let beat = 0; beat < 4; beat++) {
-      w.put(T.bass, bar * 48 + beat * 12 + 6, root, 5, w.human(vol, 0.06));
-      if (w.chance(bounce)) w.put(T.bass, bar * 48 + beat * 12 + 9, root + (w.chance(0.3) ? 12 : 0), 2, vol * 0.7);
-    }
-  }
-}
-
-/** Sixteenths through the chord, an accent shape over the bar; volume opens Seq's filter */
+/** Seq's rolling sixteenths through the chord; its filter opens with the volume */
 const SEQ_STEPS = [0, 2, 1, 3, 0, 2, 4, 3, 0, 2, 1, 3, 4, 2, 3, 1];
-const SEQ_ACCENT = [1, 0.55, 0.7, 0.55, 0.9, 0.55, 0.75, 0.6, 1, 0.55, 0.7, 0.55, 0.85, 0.6, 0.8, 0.65];
-function seq(w: Writer, vol: number, ramp: [number, number] = [1, 1], lo = 59) {
-  for (let bar = 0; bar < w.bars; bar++) {
-    const tones = coloursIn(w.chords[bar], lo, lo + 20).filter((n) => w.chords[bar].pad.some((p) => p % 12 === n % 12));
-    for (let step = 0; step < 16; step++) {
-      const at = (bar * 16 + step) / (w.bars * 16);
-      const level = vol * (ramp[0] + (ramp[1] - ramp[0]) * at) * SEQ_ACCENT[step];
-      w.put(T.tick, bar * 48 + step * 3, tones[SEQ_STEPS[step] % tones.length], 2, level);
-    }
+const SEQ_ACCENT = [1, 0.5, 0.7, 0.5, 0.9, 0.5, 0.75, 0.55, 1, 0.5, 0.7, 0.5, 0.85, 0.55, 0.8, 0.6];
+function seq(w: Writer, vol: number, ramp: [number, number] = [1, 1], lo = 57, from = 0) {
+  for (let step = from * 32; step < w.rows; step++) {
+    const c = w.chords[Math.floor(step / 32)];
+    const tones = coloursIn(c, lo, lo + 19);
+    const at = step / w.rows;
+    const level = vol * (ramp[0] + (ramp[1] - ramp[0]) * at) * SEQ_ACCENT[step % 16];
+    // half the steps rest, so it rolls rather than drills
+    if (step % 16 === 3 || step % 16 === 11 || (step % 2 === 1 && w.chance(0.35))) continue;
+    w.put(T.tick, step, tones[SEQ_STEPS[step % 16] % tones.length], 1, level);
   }
 }
 
-/** Three notes cycling on sixteenths: three against four, the arp of the Glass */
+/** Three notes cycling on eighths: three against four */
 function crossArp(w: Writer, vol: number, lo = 71) {
   let k = 0;
+  for (let step = 0; step < w.rows; step += 2) {
+    const tones = coloursIn(w.chords[Math.floor(step / 32)], lo, lo + 14).slice(0, 3);
+    w.put(T.arp, step, tones[k % 3], 2, k % 3 === 0 ? vol : vol * 0.7);
+    k++;
+  }
+}
+
+/** Rhodes chords, liquid: long, syncopated, a push into the next chord */
+function liquidKeys(w: Writer, vol: number) {
+  const rhythms: [number, number][][] = [
+    [[0, 6], [7, 3], [14, 10], [30, 2]],
+    [[0, 10], [11, 5], [22, 8]],
+    [[2, 6], [10, 4], [16, 12]],
+  ];
   for (let bar = 0; bar < w.bars; bar++) {
-    const tones = coloursIn(w.chords[bar], lo, lo + 14).slice(0, 3);
-    for (let r = 0; r < 48; r += 3) {
-      w.put(T.arp, bar * 48 + r, tones[k % 3], 2, (k % 3 === 0 ? vol : vol * 0.7) * (0.9 + 0.1 * Math.sin(k)));
-      k++;
+    for (const [step, len] of w.pick(rhythms)) {
+      const c = step >= 30 ? w.chords[(bar + 1) % w.bars] : w.chords[bar];
+      [c.pad[1], c.pad[2], c.pad[3]].forEach((n, k) => w.put(T.keys[k], bar * 32 + step, n + 12, len, w.human(vol)));
     }
   }
 }
 
-/** Chord stabs on the Rhodes, syncopated */
-function stabs(w: Writer, vol: number) {
-  const rhythms = [[6, 30, 39], [6, 18, 42], [9, 30], [6, 27, 42]];
-  for (let bar = 0; bar < w.bars; bar++) {
-    const c = w.chords[bar];
-    for (const r of w.pick(rhythms)) [c.pad[1], c.pad[2], c.pad[3]].forEach((n, k) => w.put(T.keys[k], bar * 48 + r, n + 12, 4, w.human(vol)));
-  }
-}
-
-/** A build: claps from eighths to sixteenths to triplet sixteenths, swelling */
-function roll(w: Writer, vol: number) {
-  for (let bar = 0; bar < w.bars; bar++) {
-    const step = bar < w.bars / 2 ? 6 : bar < w.bars - 1 ? 3 : 2;
-    for (let r = 0; r < 48; r += step) w.put(T.brush, bar * 48 + r, 50, 1, vol * (0.25 + 0.75 * ((bar * 48 + r) / w.rows)));
-  }
-}
-
-/** Melodies in rows: [row in bar, note, rows] per bar */
-const ANTHEM: [number, number, number][][] = [
-  [[0, 71, 12], [12, 74, 12], [24, 79, 24]],
-  [[0, 78, 24], [24, 76, 12], [36, 74, 12]],
-  [[0, 76, 18], [18, 73, 6], [24, 69, 24]],
-  [[0, 74, 30], [30, 73, 6], [36, 71, 12]],
+/** The lead: soulful phrases in B minor pentatonic, the echo carries them on */
+const SOUL: [number, number, number][][] = [
+  [[0, 78, 6], [6, 76, 4], [10, 74, 12], [24, 71, 6]],
+  [[4, 74, 6], [10, 78, 10], [22, 81, 8]],
+  [[0, 79, 12], [14, 78, 4], [18, 76, 12]],
+  [[0, 73, 8], [8, 76, 6], [16, 78, 14]],
 ];
-const CALL: [number, number, number][][] = [
-  [[0, 71, 36]],
-  [[0, 74, 24], [24, 71, 24]],
-  [[0, 78, 36]],
-  [[0, 76, 24], [24, 73, 18]],
-];
+const SPARSE: [number, number, number][][] = [[[0, 78, 20]], [[8, 74, 16]], [[0, 76, 24]], [[4, 73, 12], [18, 71, 12]]];
 
 function line(w: Writer, phrases: [number, number, number][][], vol: number, octave = 0) {
   for (let bar = 0; bar < w.bars; bar++) {
-    for (const [r, note, rows] of phrases[bar % phrases.length]) w.put(T.lead, bar * 48 + r, note + octave, rows, w.human(vol, 0.06));
+    for (const [step, note, len] of phrases[bar % phrases.length]) w.put(T.lead, bar * 32 + step, note + octave, len, w.human(vol, 0.06));
   }
+}
+
+/** A jungle chop to end on: kicks and snares cut up, then a breath before the drop */
+function chop(w: Writer, bar: number, vol: number) {
+  const at = bar * 32 + 16;
+  for (const [step, v] of [[0, 1], [3, 0.7], [6, 0.9], [10, 0.8]] as Hit[]) w.put(T.kick, at + step, 36, 1, vol * v);
+  for (const [step, v] of [[2, 0.5], [4, 1], [7, 0.6], [8, 0.4], [11, 1]] as Hit[]) w.put(T.brush, at + step, 50, 1, vol * v);
+  // steps 14 and 15 stay empty: the gap the drop falls into
 }
 
 // ── Stages ───────────────────────────────────────────────────────────────
@@ -526,8 +540,8 @@ interface StageDef {
   instruments?: Partial<Record<number, InstrumentName>>;
 }
 
-/** The trance stages play their sixteenths on Seq instead of the jazz's Tick */
-const TRANCE_KIT = { grid: TRANCE, instruments: { [T.tick]: 'Seq' as const } };
+/** The drum'n'bass stages play their sixteenths on Seq instead of the jazz's Tick */
+const DNB_KIT = { grid: DNB, instruments: { [T.tick]: 'Seq' as const } };
 
 const STAGES: Record<string, StageDef> = {
   'void A': {
@@ -704,150 +718,171 @@ const STAGES: Record<string, StageDef> = {
       shimmer(w, 1.2, 0.45);
     },
   },
-  // ── Trance ──
+  // ── Drum'n'bass ──
   ignite: {
     chords: IGNITE,
     seed: 101,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
     write: (w) => {
-      pads(w, 0.38, 2);
-      fourFloor(w, 0.85, 1, 3);
-      hats(w, 0.35);
-      seq(w, 0.7, [0.25, 0.9]);
-      for (let bar = 2; bar < w.bars; bar++) w.put(T.bass, bar * 48 + 6, w.chords[bar].bass + 12, 5, 0.5);
+      pads(w, 0.38);
+      // half time throughout: the hats come in on bar two, Seq's sixteenths on bar three
+      breaks(w, ['half'], 0.8, 0);
+      hats16(w, 0.3, 1);
+      sub(w, 0.55);
+      seq(w, 0.6, [0.2, 0.75], 57, 2);
     },
   },
   'orbit A': {
-    chords: TRANCE_A,
+    chords: DNB_A,
     seed: 111,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
     write: (w) => {
-      pads(w, 0.34);
-      fourFloor(w, 0.9);
-      hats(w, 0.45);
-      offbeatBass(w, 0.6);
-      seq(w, 0.75, [0.55, 0.8]);
-      shimmer(w, 0.4, 0.35);
+      pads(w, 0.32);
+      breaks(w, ['twoStep', 'twoStep', 'twoStep', 'rolling'], 0.85);
+      hats16(w, 0.38);
+      sub(w, 0.65);
+      seq(w, 0.7, [0.5, 0.8]);
+      liquidKeys(w, 0.3);
+      shimmer(w, 0.3, 0.3);
     },
   },
   'orbit B': {
-    chords: TRANCE_A,
+    chords: DNB_A,
     seed: 112,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
+    write: (w) => {
+      pads(w, 0.32);
+      breaks(w, ['twoStep', 'rolling', 'twoStep', 'shuffle'], 0.85);
+      hats16(w, 0.4);
+      sub(w, 0.65);
+      seq(w, 0.72, [0.75, 1]);
+      liquidKeys(w, 0.32);
+      line(w, SPARSE, 0.4);
+    },
+  },
+  'current A': {
+    chords: DNB_A,
+    seed: 121,
+    ...DNB_KIT,
     write: (w) => {
       pads(w, 0.34);
-      fourFloor(w, 0.9);
-      hats(w, 0.45, 0.25);
-      offbeatBass(w, 0.62, 0.15);
-      seq(w, 0.75, [0.8, 1]);
-      crossArp(w, 0.3);
+      breaks(w, ['rolling', 'twoStep', 'rolling', 'jungle'], 0.88);
+      hats16(w, 0.42);
+      sub(w, 0.68);
+      seq(w, 0.75);
+      crossArp(w, 0.32);
+      liquidKeys(w, 0.34);
+      line(w, SOUL, 0.48);
     },
   },
-  'lift A': {
-    chords: TRANCE_A,
-    seed: 121,
-    ...TRANCE_KIT,
-    write: (w) => {
-      pads(w, 0.36);
-      fourFloor(w, 0.92);
-      claps(w, 0.7);
-      hats(w, 0.5, 0.3);
-      offbeatBass(w, 0.65, 0.25);
-      seq(w, 0.8);
-      crossArp(w, 0.42);
-      stabs(w, 0.35);
-      line(w, CALL, 0.45);
-    },
-  },
-  'lift B': {
-    chords: TRANCE_B,
+  'current B': {
+    chords: DNB_B,
     seed: 122,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
     write: (w) => {
-      pads(w, 0.36);
-      fourFloor(w, 0.92);
-      claps(w, 0.7);
-      hats(w, 0.5, 0.3);
-      offbeatBass(w, 0.65, 0.25);
-      seq(w, 0.8);
-      crossArp(w, 0.42);
-      stabs(w, 0.35);
-      line(w, CALL, 0.45);
+      pads(w, 0.34);
+      breaks(w, ['jungle', 'rolling', 'shuffle', 'jungle'], 0.88);
+      hats16(w, 0.42);
+      sub(w, 0.68);
+      seq(w, 0.75);
+      crossArp(w, 0.32);
+      liquidKeys(w, 0.34);
+      line(w, SOUL, 0.48);
     },
   },
-  surge: {
-    chords: SURGE,
+  // the break: no roll. The drums thin to hats and half time, the sub rolls on,
+  // Seq slowly opens, and at the end a jungle chop and a breath before the drop
+  undertow: {
+    chords: UNDERTOW,
     seed: 131,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
     write: (w) => {
-      pads(w, 0.4);
-      // the kick drops out for the last bar: the peak lands on its return
-      for (let bar = 0; bar < w.bars - 1; bar++) for (let beat = 0; beat < 4; beat++) w.put(T.kick, bar * 48 + beat * 12, 36, 4, 0.9);
-      roll(w, 0.8);
-      hats(w, 0.45, 0.35);
-      seq(w, 0.85, [0.4, 1.15]);
-      crossArp(w, 0.4);
-      for (let bar = 0; bar < w.bars - 1; bar++) for (let beat = 0; beat < 4; beat++) w.put(T.bass, bar * 48 + beat * 12 + 6, w.chords[bar].bass + 12, 5, 0.6);
+      pads(w, 0.42, 2);
+      breaks(w, ['half'], 0.6, 0);
+      w.notes.set(T.kick, (w.notes.get(T.kick) ?? []).filter((n) => n.row < 64));
+      w.notes.set(T.brush, (w.notes.get(T.brush) ?? []).filter((n) => n.row < 64));
+      hats16(w, 0.3, 0);
+      w.notes.set(T.ride, (w.notes.get(T.ride) ?? []).filter((n) => n.row < 112));
+      sub(w, 0.6);
+      seq(w, 0.75, [0.25, 1.1]);
+      crossArp(w, 0.28);
+      chop(w, 3, 0.85);
     },
   },
-  'euphoria A': {
-    chords: EUPHORIA,
+  'nova A': {
+    chords: NOVA,
     seed: 141,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
     write: (w) => {
-      pads(w, 0.4);
-      fourFloor(w, 0.95);
-      claps(w, 0.75);
-      hats(w, 0.55, 0.35);
-      offbeatBass(w, 0.7, 0.3);
-      seq(w, 0.85);
-      crossArp(w, 0.45);
-      stabs(w, 0.38);
-      line(w, ANTHEM, 0.6);
-      shimmer(w, 0.5, 0.35, 86, 98);
+      pads(w, 0.38);
+      breaks(w, ['twoStep', 'rolling', 'twoStep', 'jungle'], 0.92);
+      hats16(w, 0.45);
+      sub(w, 0.72);
+      seq(w, 0.8);
+      crossArp(w, 0.36);
+      liquidKeys(w, 0.36);
+      line(w, SOUL, 0.55, 12);
+      shimmer(w, 0.4, 0.3, 86, 98);
     },
   },
-  'euphoria B': {
-    chords: EUPHORIA,
+  'nova B': {
+    chords: NOVA,
     seed: 142,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
     write: (w) => {
-      pads(w, 0.4);
-      fourFloor(w, 0.95);
-      claps(w, 0.75);
-      hats(w, 0.55, 0.4);
-      offbeatBass(w, 0.7, 0.35);
-      seq(w, 0.9);
-      crossArp(w, 0.48, 78);
-      stabs(w, 0.4);
-      line(w, ANTHEM, 0.62, 12);
+      pads(w, 0.38);
+      breaks(w, ['rolling', 'jungle', 'shuffle', 'jungle'], 0.92);
+      hats16(w, 0.45);
+      sub(w, 0.72);
+      seq(w, 0.85);
+      crossArp(w, 0.38, 78);
+      liquidKeys(w, 0.36);
+      line(w, SOUL, 0.55);
     },
   },
   breakdown: {
     chords: BREAKDOWN,
     seed: 151,
-    ...TRANCE_KIT,
+    ...DNB_KIT,
     write: (w) => {
       pads(w, 0.45, 2);
-      seq(w, 0.5, [0.35, 0.75]);
-      crossArp(w, 0.3);
-      line(w, CALL, 0.4, 12);
-      shimmer(w, 0.8, 0.4);
-      hats(w, 0.25);
+      seq(w, 0.45, [0.3, 0.7]);
+      crossArp(w, 0.26);
+      line(w, SPARSE, 0.42, 12);
+      shimmer(w, 0.7, 0.4);
+      hats16(w, 0.18, 4);
     },
   },
   // ── Fills (one bar; the conductor plays them in the mix they break into) ──
+  // a phrase, not a roll: the drummer answers in the groove
   'fill-swing': {
     chords: [D_LYDIAN],
     seed: 91,
     write: (w) => {
-      for (const r of [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22])
-        w.put(T.brush, r, 50, 1, 0.25 + r / 40);
-      w.put(T.kick, 0, 36, 2, 0.6);
-      w.put(T.kick, 16, 36, 2, 0.5);
-      w.put(T.ride, 0, 86, 2, 0.6);
-      w.put(T.ride, 12, 86, 2, 0.5);
-      for (const r of [4, 10, 16, 22]) w.put(T.tick, r, w.pick([74, 76, 78, 81, 83]), 1, 0.4);
+      w.put(T.kick, 0, 36, 2, 0.55);
+      w.put(T.ride, 0, 86, 4, 0.55);
+      w.put(T.brush, 4, 50, 2, 0.45);
+      w.put(T.kick, 10, 36, 2, 0.6);
+      w.put(T.ride, 10, 86, 4, 0.5);
+      w.put(T.brush, 14, 50, 1, 0.3);
+      w.put(T.brush, 16, 50, 2, 0.55);
+      w.put(T.kick, 20, 36, 2, 0.5);
+      w.put(T.brush, 22, 50, 1, 0.35);
+      for (const r of [8, 18]) w.put(T.tick, r, w.pick([74, 76, 78, 81]), 1, 0.35);
+    },
+  },
+  // the DnB stages' fill: a bar of chopped break in the groove, a breath at its end
+  'fill-chop': {
+    chords: [IGNITE[0]],
+    seed: 95,
+    ...DNB_KIT,
+    write: (w) => {
+      breaks(w, ['jungle'], 0.85);
+      w.notes.set(T.kick, (w.notes.get(T.kick) ?? []).filter((n) => n.row < 16));
+      w.notes.set(T.brush, (w.notes.get(T.brush) ?? []).filter((n) => n.row < 16));
+      chop(w, 0, 0.85);
+      hats16(w, 0.35);
+      w.notes.set(T.ride, (w.notes.get(T.ride) ?? []).filter((n) => n.row < 28));
     },
   },
   'fill-shimmer': {
@@ -866,7 +901,6 @@ const STAGES: Record<string, StageDef> = {
       [62, 64, 66, 68, 69, 71, 73, 74, 76, 78, 80, 81].forEach((n, i) =>
         w.put(T.arp, i * 2, n, 2, 0.35 + i * 0.04),
       );
-      for (let r = 0; r < w.bar; r += 2) w.put(T.brush, r, 50, 1, 0.1 + r / 40);
     },
   },
   fall: {
@@ -899,9 +933,9 @@ export const SECTIONS: Record<string, string[]> = {
   dream: ['dream A', 'dream B'],
   ignite: ['ignite'],
   orbit: ['orbit A', 'orbit B'],
-  lift: ['lift A', 'lift B'],
-  surge: ['surge'],
-  euphoria: ['euphoria A', 'euphoria B'],
+  current: ['current A', 'current B'],
+  undertow: ['undertow'],
+  nova: ['nova A', 'nova B'],
   breakdown: ['breakdown'],
   afterglow: ['afterglow'],
 };

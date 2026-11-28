@@ -6,8 +6,8 @@ star you come near lights up and sings a tone of the harmony; a click plays a
 short arpeggio that fades; scrolling or swiping turns the sky about a random
 axis. The more you play, the further the music grows: a heartbeat, tuned
 ticks, swung brushes and a walking bass, a glass arpeggio, a dreamy lead,
-then faster and faster into trance: a four-to-the-floor kick, rolling
-sixteenths, an anthem — and
+then the drums go double time into a liquid drum'n'bass with jungle breaks,
+a deep sub and rolling sixteenths — and
 the sky follows, stars swaying on the beat, gas clouds and waves of colour in
 the harmony's hues. Leave it alone and it settles back into the dark.
 

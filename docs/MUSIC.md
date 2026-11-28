@@ -8,50 +8,55 @@ reports what the listener does.
 
 ## The score
 
-**12 rows per beat** (48 per bar), so both kinds of time fit: swung triplet
-eighths for the jazz (rows 0 and 8 of a beat; those parts are written in
-sixths of a beat and doubled) and straight sixteenths for the trance (3 rows).
-The song saves 84 BPM; **the page sets the tempo per stage** and eases there
-(`src/music/tempo.ts`, at most 2.2 BPM a second): 84 in the dark, up to 100
-in the dream, 110–126 through the trance, back down after.
+**24 rows per beat** of a slow pulse (96 per bar). The jazz swings on it in
+triplet eighths (its parts are written in sixths of a beat and scaled up);
+the drum'n'bass runs in **double time over the same pulse**, a DnB sixteenth
+being 3 rows, so it is felt at ~172 BPM while the pulse stays at 86. The song
+saves 84 BPM; **the page eases the tempo per stage** (`src/music/tempo.ts`, at
+most 1 BPM a second): 80 in the dark, up to 88 in the dream, 86–87 under the
+drum'n'bass. The music gets livelier by density, never by a tempo jump.
 
 Two worlds, one arc. The jazz has D at home: lydian and dorian colours, maj9 /
-#11 / sus chords, two chromatic turns (Fmaj7#11, Cmaj7#11). The trance is
-plain: B-minor triads, the pads moving by step (Bm – G – D – A, Em – G – D – A,
-G – D – A – Bm).
+#11 / sus chords, two chromatic turns (Fmaj7#11, Cmaj7#11). The drum'n'bass is
+liquid: seventh chords around B minor that tie back to the jazz (Bm9 – Gmaj7 –
+Em9 – F#m7, Gmaj9 – F#m9 – Em11 – Dmaj9).
 
 | Stage (section) | Energy | BPM | What plays |
 |---|---|---|---|
-| `void` | 1.0 | 84 | A D-lydian drone, then G lydian; far bells at random. Where it starts and where it rests |
-| `nebula` | 1.4 | 84 | Pads move through Dmaj9 – Bm11 – Gmaj13#11 – A7sus; a soft held bass |
-| `pulse` | 1.8 | 86 | A heartbeat kick, tuned ticks, long Rhodes chords, the first ride |
-| `drift` | 2.3 | 90 | The groove: swung ride, brushes, feathered kick, a walking bass, Rhodes comping (Em9 – A13 – Dmaj9 – Gmaj13#11) |
-| `constellation` | 2.7 | 94 | Prog B (Gmaj9 – F#m9 – Em11 – Fmaj7#11 – Dmaj9 – Bm9 – Cmaj7#11 – A13sus♭9), the glass arpeggio in shifting rhythms |
-| `bloom` | 2.9 | 97 | Transition into the dream: a rising, speeding arpeggio, swelling brushes |
-| `dream` | 3.1 | 100 | Prog B with everything and the dream lead's melody |
-| `ignite` | 3.4 | 110 | Transition into the trance: the kick comes in four to the floor, Seq's sixteenths open up |
-| `orbit` | 3.8 | 118 | Kick, offbeat hats and bass, Seq's rolling sixteenths, pads |
-| `lift` | 4.3 | 122 | Plus claps, the Glass in three against four, Rhodes stabs, a calling lead |
-| `surge` | 4.6 | 125 | Transition into the peak: a clap roll, Seq sweeping open, the kick drops for the last bar |
-| `euphoria` | 5.0 | 126 | Everything and the anthem lead (an octave up the second time) |
-| `breakdown` | 2.6 | 122 | No kick: pads, a dim Seq, the Glass, the lead high; then the surge again |
-| `afterglow` | 1.5 | 86 | After a peak: pads, echoes of the melody, bells |
+| `void` | 1.0 | 80 | A D-lydian drone, then G lydian; far bells at random. Where it starts and where it rests |
+| `nebula` | 1.4 | 80 | Pads move through Dmaj9 – Bm11 – Gmaj13#11 – A7sus; a soft held bass |
+| `pulse` | 1.8 | 82 | A heartbeat kick, tuned ticks, long Rhodes chords, the first ride |
+| `drift` | 2.3 | 84 | The groove: swung ride, brushes, feathered kick, a walking bass, Rhodes comping (Em9 – A13 – Dmaj9 – Gmaj13#11) |
+| `constellation` | 2.7 | 86 | Prog B (Gmaj9 – F#m9 – Em11 – Fmaj7#11 – Dmaj9 – Bm9 – Cmaj7#11 – A13sus♭9), the glass arpeggio in shifting rhythms |
+| `bloom` | 2.9 | 87 | Transition into the dream: a rising, speeding arpeggio, swelling brushes |
+| `dream` | 3.1 | 88 | Prog B with everything and the dream lead's melody |
+| `ignite` | 3.4 | 86 | Transition into the drum'n'bass, half time: a snare on three, the sub, hats and Seq's sixteenths coming in |
+| `orbit` | 3.8 | 86 | Two-step breaks (kick on one and the and of three, snare on two and four), sixteenth hats, the sub, Seq rolling, liquid Rhodes |
+| `current` | 4.3 | 87 | Rolling and jungle breaks with ghost snares, the Glass in three against four, soulful lead phrases |
+| `undertow` | 4.6 | 87 | The break before the peak: half time, then hats alone while Seq opens, then a jungle chop and two silent sixteenths before the drop. No roll |
+| `nova` | 5.0 | 87 | The peak: every break variation, the lead an octave up, the sub, Seq, Glass, Rhodes |
+| `breakdown` | 2.6 | 86 | No kick or snare: pads, a dim Seq, the Glass, the lead high; then the undertow again |
+| `afterglow` | 1.5 | 82 | After a peak: pads, echoes of the melody, bells |
 
-The peak (`song.peak`) is `surge`: from 85 % engagement the music heads
-there, through the trance stages. Fills (one bar, played in the mix they
-break into): `fill-swing` (a brush roll, for busy stages), `fill-shimmer`
-(falling bells, for quiet ones), `rise` (going up), `fall` (going down).
+The peak (`song.peak`) is `undertow`: from 85 % engagement the music heads
+there, through the drum'n'bass stages. Fills (one bar, played in the mix they
+break into): `fill-swing` (a drum phrase answering in the groove, for the
+jazz), `fill-chop` (a bar of chopped break with a breath at its end, for the
+drum'n'bass), `fill-shimmer` (falling bells, for quiet stages), `rise` (an
+arpeggio going up), `fall` (going down). None of them is a snare roll.
 
 ### Tracks (the same in every pattern)
 
-1 Kick · 2 Brush (claps in the trance) · 3 Ride (hats in the trance) · 4 Tick
-(**Seq** in the trance stages) · 5 Bass · 6–9 Nebula (pads) · 10–12 Rhodes ·
+1 Kick · 2 Brush (the snare in the drum'n'bass) · 3 Ride (the hats in the
+drum'n'bass) · 4 Tick (**Seq** in the drum'n'bass stages) · 5 Bass · 6–9 Nebula (pads) · 10–12 Rhodes ·
 13 Glass (arp) · 14 Dream (lead) · 15 Shimmer (bells) · 16–17 Star · 18–20
 Spark. Star and Spark are empty: the page plays them live (a star's tone, a
 click's arpeggio), so they need their tracks to have voices. The DJ's groups
-(`dj.groups`) name these track numbers. The Kick punches harder the louder the
-note (the volume deepens its pitch drop); Seq's filter opens with the note's
-volume, so volume ramps are heard as filter sweeps.
+(`dj.groups`) name these track numbers. Instruments answer the note's volume: the
+Kick punches harder (a deeper pitch drop), the Brush turns into a crisp snare
+(brighter, with a body), Seq's filter opens (volume ramps are heard as filter
+sweeps). The Ride rings as long as its note: long in the jazz, a tight hat in
+the drum'n'bass.
 
 ### The contract
 
@@ -107,14 +112,14 @@ synthor's offline renderer (relative numbers; the Zwap score is ≈ 98 %):
 
 | | before | now |
 |---|---|---|
-| Whole score (before the trance) | 123 % | 62 % |
+| Whole score (before the drum'n'bass) | 123 % | 62 % |
 | Nebula (4 pad voices) | 49 % | 10 % |
 
 - The player is built from synthor's oscillator work (`077554f`, branch
   `claude/hopeful-brahmagupta-qha6z6`, not yet on main; it needs that
   branch's own `vendor/elementary-js`, whose wasm has the native `wtosc`
   oscillator). Rebuild from main once it is merged.
-- The trance stages add one voice (Seq): relative to Zwap's score the song
+- The drum'n'bass stages add one voice (Seq): relative to Zwap's score the song
   costs about as much as before.
 - Modules cost about the same each, so the count matters, times the voices.
 - **An `osc` saw, square or pulse costs ~4× a sine or triangle** once the

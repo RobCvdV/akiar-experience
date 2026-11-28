@@ -67,23 +67,22 @@ export function coloursIn(c: Chord, lo: number, hi: number): number[] {
   return out;
 }
 
-// ── The trance stages: plain triads around B minor, the pads moving by step ──
+// ── The DnB stages: liquid seventh chords around B minor, linked to the jazz ──
 
-export const T_BM = chord('Bm', 35, [54, 59, 62, 66], [61]);
-export const T_G = chord('G', 43, [55, 59, 62, 67], [57]);
-export const T_D = chord('D', 38, [54, 57, 62, 66], [64]);
-export const T_A = chord('A', 45, [52, 57, 61, 64], [59]);
-export const T_EM = chord('Em', 40, [52, 55, 59, 64], [54]);
+export const D_BM9 = chord('Bm9', 35, [57, 61, 62, 66], [59, 64]);
+export const D_GMAJ7 = chord('Gmaj7', 43, [54, 59, 62, 67], [57, 64]);
+export const D_EM9 = chord('Em9', 40, [55, 59, 62, 66], [52, 57]);
+export const D_FSM7 = chord('F#m7', 42, [57, 61, 64, 66], [59]);
 
-/** orbit, lift A: i – VI – III – VII */
-export const TRANCE_A: Chord[] = [T_BM, T_G, T_D, T_A];
-/** lift B: iv – VI – III – VII */
-export const TRANCE_B: Chord[] = [T_EM, T_G, T_D, T_A];
-/** euphoria: lifted, landing on the minor */
-export const EUPHORIA: Chord[] = [T_G, T_D, T_A, T_BM];
-/** ignite: out of the dream's A13 into B minor */
-export const IGNITE: Chord[] = [T_G, T_G, T_A, T_A];
-/** surge: the build, held on the dominant */
-export const SURGE: Chord[] = [T_EM, T_G, T_A, T_A];
+/** orbit, current A: i – VI – iv – v, all sevenths */
+export const DNB_A: Chord[] = [D_BM9, D_GMAJ7, D_EM9, D_FSM7];
+/** current B: the jazz's prog B opening, down to D */
+export const DNB_B: Chord[] = [PROG_B[0], PROG_B[1], PROG_B[2], PROG_A[0]];
+/** nova: the peak, through A7sus back to the minor */
+export const NOVA: Chord[] = [D_BM9, D_GMAJ7, PROG_A[0], PROG_A[3]];
+/** ignite: out of the dream into the minor, half time */
+export const IGNITE: Chord[] = [D_BM9, D_GMAJ7, D_EM9, D_FSM7];
+/** undertow: the break, hanging on iv and v before the drop */
+export const UNDERTOW: Chord[] = [D_EM9, D_EM9, D_FSM7, D_FSM7];
 /** breakdown: two bars a chord */
-export const BREAKDOWN: Chord[] = [T_BM, T_BM, T_G, T_G, T_D, T_D, T_A, T_A];
+export const BREAKDOWN: Chord[] = [D_BM9, D_BM9, D_GMAJ7, D_GMAJ7, D_EM9, D_EM9, D_FSM7, D_FSM7];

@@ -189,7 +189,7 @@ export class Music {
     const snap = conductor.snapshot();
     if (snap.section !== this.lastSection) {
       // each peak heard makes the next one reachable again (the peak comes once per level)
-      if (this.lastSection === 'euphoria') this.level = Math.min(6, this.level + 1);
+      if (this.lastSection === 'nova') this.level = Math.min(6, this.level + 1);
       this.lastSection = snap.section;
     }
     this.followTempo(snap.section, now, dt);
