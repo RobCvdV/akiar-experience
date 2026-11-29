@@ -421,13 +421,9 @@ interface Beat {
   snare: Hit[];
 }
 
+/** The fixed figures that remain: the half time (ignite, the break) and a jungle chop (the fill) */
 const BEATS: Record<string, Beat> = {
-  // the two-step: kick on one and the and of three, snare on two and four
-  twoStep: { kick: [[0, 1], [10, 0.9]], snare: [[4, 1], [12, 1]] },
-  rolling: { kick: [[0, 1], [7, 0.6], [10, 0.9]], snare: [[4, 1], [9, 0.3], [12, 1], [15, 0.3]] },
-  // jungle: chopped, the snares tumbling over the bar line
   jungle: { kick: [[0, 1], [2, 0.5], [10, 0.9], [11, 0.6]], snare: [[4, 1], [7, 0.35], [12, 1], [14, 0.4], [15, 0.3]] },
-  shuffle: { kick: [[0, 1], [6, 0.55], [10, 0.85]], snare: [[4, 1], [8, 0.25], [12, 1], [13, 0.3]] },
   // half time: one snare a DnB bar, on three
   half: { kick: [[0, 1], [10, 0.5]], snare: [[8, 1]] },
 };
@@ -449,6 +445,57 @@ function hats16(w: Writer, vol: number, from = 0) {
     const offbeat = step % 4 === 2;
     if (!offbeat && w.chance(0.12)) continue;
     w.put(T.ride, step, 86, 1, w.human(offbeat ? vol : vol * (step % 2 ? 0.4 : 0.6), 0.2));
+  }
+}
+
+/**
+ * A breakbeat that keeps moving without leaning on the snare: the backbeat
+ * stays (two and four, softer than a jungle snare) and the variation lives in
+ * the kick (a syncopated figure, changing every bar or so) and the hats
+ * (eighths, sixteenths, a gallop, open ones). Ghosts are rare and soft, more
+ * brush than snare. `variety` 0..1: how often things change.
+ */
+const KICKS: Hit[][] = [
+  [[0, 1], [10, 0.85]],
+  [[0, 1], [6, 0.6], [10, 0.85]],
+  [[0, 1], [3, 0.55], [10, 0.85]],
+  [[0, 1], [10, 0.85], [14, 0.6]],
+  [[0, 1], [7, 0.6], [10, 0.8]],
+  [[0, 1], [8, 0.7], [11, 0.75]],
+  [[0, 1], [10, 0.8], [13, 0.55]],
+  [[0, 1], [11, 0.85]],
+];
+type HatFigure = 'eighths' | 'sixteenths' | 'gallop' | 'open';
+const HATS: HatFigure[] = ['eighths', 'sixteenths', 'gallop', 'open'];
+
+function grooves(w: Writer, variety: number, vol: number) {
+  let kick = KICKS[0];
+  let hat: HatFigure = 'sixteenths';
+  for (let half = 0; half < w.bars * 2; half++) {
+    const at = half * 16;
+    const phraseEnd = half % 4 === 3;
+    if (half === 0 || w.chance(0.25 + variety * 0.5)) kick = w.pick(KICKS.slice(0, 2 + Math.round(variety * 6)));
+    if (half % 2 === 0 && w.chance(0.2 + variety * 0.5)) hat = w.pick(HATS);
+
+    for (const [step, v] of kick) w.put(T.kick, at + step, 36, 1, w.human(vol * v, 0.06));
+    // the backbeat; at a phrase's end the four now and then moves late, a kick in its place
+    w.put(T.brush, at + 4, 50, 1, w.human(vol * 0.78, 0.06));
+    if (phraseEnd && w.chance(variety * 0.6)) {
+      w.put(T.kick, at + 12, 36, 1, vol * 0.7);
+      w.put(T.brush, at + 14, 50, 1, vol * 0.6);
+    } else {
+      w.put(T.brush, at + 12, 50, 1, w.human(vol * 0.78, 0.06));
+    }
+    if (w.chance(variety * 0.3)) w.put(T.brush, at + w.pick([7, 9, 15]), 50, 1, vol * 0.2);
+
+    for (let step = 0; step < 16; step++) {
+      const offbeat = step % 4 === 2;
+      const hv = vol * 0.48;
+      if (hat === 'eighths' && step % 2 === 0) w.put(T.ride, at + step, 86, 1, w.human(offbeat ? hv : hv * 0.55, 0.2));
+      if (hat === 'sixteenths') w.put(T.ride, at + step, 86, 1, w.human(offbeat ? hv : hv * (step % 2 ? 0.35 : 0.55), 0.2));
+      if (hat === 'gallop' && step % 4 !== 3) w.put(T.ride, at + step, 86, 1, w.human(offbeat ? hv : hv * 0.45, 0.2));
+      if (hat === 'open' && step % 2 === 0) w.put(T.ride, at + step, 86, offbeat ? 2 : 1, w.human(offbeat ? hv * 1.1 : hv * 0.4, 0.15));
+    }
   }
 }
 
@@ -738,8 +785,7 @@ const STAGES: Record<string, StageDef> = {
     ...DNB_KIT,
     write: (w) => {
       pads(w, 0.32);
-      breaks(w, ['twoStep', 'twoStep', 'twoStep', 'rolling'], 0.85);
-      hats16(w, 0.38);
+      grooves(w, 0.25, 0.85);
       sub(w, 0.65);
       seq(w, 0.7, [0.5, 0.8]);
       liquidKeys(w, 0.3);
@@ -752,8 +798,7 @@ const STAGES: Record<string, StageDef> = {
     ...DNB_KIT,
     write: (w) => {
       pads(w, 0.32);
-      breaks(w, ['twoStep', 'rolling', 'twoStep', 'shuffle'], 0.85);
-      hats16(w, 0.4);
+      grooves(w, 0.4, 0.85);
       sub(w, 0.65);
       seq(w, 0.72, [0.75, 1]);
       liquidKeys(w, 0.32);
@@ -766,8 +811,7 @@ const STAGES: Record<string, StageDef> = {
     ...DNB_KIT,
     write: (w) => {
       pads(w, 0.34);
-      breaks(w, ['rolling', 'twoStep', 'rolling', 'jungle'], 0.88);
-      hats16(w, 0.42);
+      grooves(w, 0.6, 0.88);
       sub(w, 0.68);
       seq(w, 0.75);
       crossArp(w, 0.32);
@@ -781,8 +825,7 @@ const STAGES: Record<string, StageDef> = {
     ...DNB_KIT,
     write: (w) => {
       pads(w, 0.34);
-      breaks(w, ['jungle', 'rolling', 'shuffle', 'jungle'], 0.88);
-      hats16(w, 0.42);
+      grooves(w, 0.7, 0.88);
       sub(w, 0.68);
       seq(w, 0.75);
       crossArp(w, 0.32);
@@ -815,8 +858,7 @@ const STAGES: Record<string, StageDef> = {
     ...DNB_KIT,
     write: (w) => {
       pads(w, 0.38);
-      breaks(w, ['twoStep', 'rolling', 'twoStep', 'jungle'], 0.92);
-      hats16(w, 0.45);
+      grooves(w, 0.8, 0.92);
       sub(w, 0.72);
       seq(w, 0.8);
       crossArp(w, 0.36);
@@ -831,8 +873,7 @@ const STAGES: Record<string, StageDef> = {
     ...DNB_KIT,
     write: (w) => {
       pads(w, 0.38);
-      breaks(w, ['rolling', 'jungle', 'shuffle', 'jungle'], 0.92);
-      hats16(w, 0.45);
+      grooves(w, 0.9, 0.92);
       sub(w, 0.72);
       seq(w, 0.85);
       crossArp(w, 0.38, 78);

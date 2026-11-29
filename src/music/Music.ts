@@ -144,6 +144,15 @@ export class Music {
     this.play('Star', [starTone(harmony, height, Math.random)]);
   }
 
+  /** A held finger: a tone of the harmony that sounds until `release` */
+  holdTone(height: number, harmony: number[]): () => void {
+    const player = this.player;
+    if (!player || !this.conductor || this.muted) return () => {};
+    const { note, velocity } = starTone(harmony, height, Math.random);
+    player.noteOn('Star', note, velocity);
+    return () => player.noteOff('Star', note);
+  }
+
   /** A click's arpeggio, from its height */
   arpeggio(height: number, harmony: number[]): number {
     const phrase = clickArpeggio(harmony, height, Math.random);

@@ -1,9 +1,24 @@
 /**
  * Draws the sky on a canvas: a nebula and waves of coloured gas (on a small
- * canvas, scaled up soft), the stars, and the ripples of clicks. Everything
- * it shows follows `SkyFrame`: what the listener does and what is heard.
+ * canvas, scaled up soft), the stars, threads between them, and the ripples of
+ * clicks. Everything it shows follows `SkyFrame`: what the listener does and
+ * what is heard. The listener draws constellations by touching star after
+ * star, pushes the stars with a click's shockwave and pulls them in by
+ * holding; stage by stage the music draws its own threads, the stars streak
+ * in the drum'n'bass, and the sky breathes in before the drop.
  */
 import type { StartedNote } from '../music/score';
+import {
+  addThread,
+  gravityPull,
+  isDrop,
+  liveThreads,
+  type StageLook,
+  stageLook,
+  type Thread,
+  threadAlpha,
+  wavePush,
+} from './effects';
 import {
   axisAngle,
   easeHue,
@@ -34,6 +49,8 @@ export interface SkyFrame {
   struck: StartedNote[];
   /** How much of the sky the listener has woken, 0..1 */
   awake: number;
+  /** The section the music is in */
+  section: string | null;
   reducedMotion: boolean;
 }
 
@@ -59,6 +76,9 @@ const SPRITE = 64;
 const HUE_SPRITES = 24;
 /** Strokes per wave: more makes softer edges */
 const WAVE_LAYERS = 9;
+/** Touching another star this soon after one threads them together */
+const THREAD_GAP_MS = 2500;
+const RIPPLE_MS = 1800;
 
 export class Sky {
   private ctx: CanvasRenderingContext2D;
@@ -82,6 +102,19 @@ export class Sky {
   private hit = 0;
   private dpr = 1;
   private lastNow = 0;
+  private threads: Thread[] = [];
+  private lastTouched = { star: -1, at: 0 };
+  /** The star each melodic track lit last, so the music can thread the next to it */
+  private lastLit = new Map<number, number>();
+  private holdPoint: { x: number; y: number } | null = null;
+  private holdStrength = 0;
+  /** Where each star is drawn (px), after the shockwave and the pull */
+  private drawnX = new Float32Array(STAR_COUNT);
+  private drawnY = new Float32Array(STAR_COUNT);
+  private look: StageLook = stageLook(null);
+  private section: string | null = null;
+  private zoom = 1;
+  private flash = 0;
 
   private canvas: HTMLCanvasElement;
 
@@ -143,6 +176,27 @@ export class Sky {
     if (star >= 0) this.flare[star] = Math.max(this.flare[star], amount);
   }
 
+  /** The listener touched a star: one touched just before is threaded to it */
+  touchStar(star: number) {
+    if (star < 0) return;
+    const { star: last, at } = this.lastTouched;
+    if (last >= 0 && last !== star && this.lastNow - at < THREAD_GAP_MS) {
+      this.threads = addThread(this.threads, {
+        a: last,
+        b: star,
+        born: this.lastNow,
+        life: 9000,
+        hue: pcHue(this.stars[star].pc),
+      });
+    }
+    this.lastTouched = { star, at: this.lastNow };
+  }
+
+  /** A held finger (css px): stars around it are pulled in; null lets go */
+  hold(x: number | null, y = 0) {
+    this.holdPoint = x === null ? null : { x: x * this.dpr, y: y * this.dpr };
+  }
+
   /** A click: a ripple, and the stars around it flare */
   burst(x: number, y: number, harmony: number[]) {
     const px = x * this.dpr;
@@ -168,6 +222,21 @@ export class Sky {
     // the drum'n'bass stages (energy past the dream): brighter, faster, more colour
     const peak = clamp((f.energy - 3.3) / 1.5, 0, 1);
     const beatEnv = f.playing ? (1 - f.beatPhase) ** 4 : 0;
+
+    if (isDrop(this.section, f.section)) {
+      // the drop: the sky bursts open with a flash
+      this.flash = 1;
+      this.zoom = 1.3;
+    }
+    this.section = f.section;
+    this.look = easeLook(this.look, stageLook(f.section), Math.min(1, dt / 1500));
+    this.zoom +=
+      (1 - 0.22 * this.look.inhale - this.zoom) *
+      Math.min(1, dt / (this.look.inhale > 0.5 ? 6000 : 900));
+    this.flash *= 0.93 ** (dt / 16);
+    this.holdStrength +=
+      ((this.holdPoint ? 1 : 0) - this.holdStrength) *
+      Math.min(1, dt / (this.holdPoint ? 500 : 250));
 
     this.react(f);
     this.hue = easeHue(this.hue, harmonyHue(f.harmony), Math.min(1, dt / 1800));
@@ -198,7 +267,7 @@ export class Sky {
     ctx.drawImage(this.gas, 0, 0, W, H);
 
     // stars
-    const focal = Math.min(W, H) * 0.9;
+    const focal = Math.min(W, H) * 0.9 * this.zoom;
     const cx = W / 2 + this.offset.x * this.dpr;
     const cy = H / 2 + this.offset.y * this.dpr;
     const t = f.now / 1000;
@@ -222,9 +291,32 @@ export class Sky {
       return p;
     });
 
+    this.ripples = this.ripples.filter((r) => f.now - r.born < RIPPLE_MS);
+    this.displace(f.now);
+    this.drawThreads(f.now);
+    // the gravity well: a soft glow where the finger holds
+    if (this.holdPoint && this.holdStrength > 0.02) {
+      const size = (120 + 40 * Math.sin(f.now / 300)) * this.dpr * this.holdStrength;
+      ctx.globalAlpha = 0.35 * this.holdStrength;
+      ctx.drawImage(
+        this.sprite(this.hue),
+        this.holdPoint.x - size / 2,
+        this.holdPoint.y - size / 2,
+        size,
+        size,
+      );
+    }
+
+    // streaks: the stars smear outward, and every kick throws them further;
+    // all in one path, drawn once (lighter on tablets than a stroke per star)
+    const streaks = this.look.streaks * motion;
+    const streakLength = (0.04 + 0.12 * this.hit) * streaks;
+    const streakPath = streaks > 0.02 ? new Path2D() : null;
     for (let i = 0; i < this.stars.length; i++) {
       const p = this.projected[i];
-      if (!p.visible || p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+      const x = this.drawnX[i];
+      const y = this.drawnY[i];
+      if (!p.visible || x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
       const s = this.stars[i];
       const twinkle = 0.65 + 0.35 * Math.sin(t * s.twinkleRate * Math.PI * 2 + s.twinklePhase);
       const flare = this.flare[i];
@@ -233,14 +325,25 @@ export class Sky {
       if (alpha < 0.01) continue;
       const size = (s.size * p.scale * pulse * (1 + flare * 1.8) + 0.5) * this.dpr * 11;
       const hue = flare > 0.05 ? pcHue(s.pc) : this.hue + s.tint;
+      if (streakPath && alpha > 0.06) {
+        streakPath.moveTo(x, y);
+        streakPath.lineTo(x + (x - cx) * streakLength, y + (y - cy) * streakLength);
+      }
       ctx.globalAlpha = alpha;
-      ctx.drawImage(this.sprite(hue), p.x - size / 2, p.y - size / 2, size, size);
+      ctx.drawImage(this.sprite(hue), x - size / 2, y - size / 2, size, size);
+    }
+
+    if (streakPath) {
+      ctx.globalAlpha = Math.min(0.6, streaks * (0.2 + 0.4 * this.hit));
+      ctx.strokeStyle = `hsl(${this.hue}, 80%, 82%)`;
+      ctx.lineWidth = 1.2 * this.dpr;
+      ctx.lineCap = 'round';
+      ctx.stroke(streakPath);
     }
 
     // ripples
-    this.ripples = this.ripples.filter((r) => f.now - r.born < 1800);
     for (const r of this.ripples) {
-      const age = (f.now - r.born) / 1800;
+      const age = (f.now - r.born) / RIPPLE_MS;
       ctx.globalAlpha = (1 - age) ** 2 * 0.35;
       ctx.strokeStyle = `hsl(${r.hue}, 80%, 75%)`;
       ctx.lineWidth = (0.5 + 2 * (1 - age)) * this.dpr;
@@ -258,23 +361,91 @@ export class Sky {
       if (n.track === 1) this.hit = Math.max(this.hit, n.volume);
       else if (n.track === 2 || n.track === 3) this.breath = Math.max(this.breath, n.volume * 0.4);
       else if (n.track === 5) this.breath = Math.max(this.breath, n.volume * 0.7);
-      else if (n.track >= 13 || n.track === 4)
-        this.lightPitch(n.note % 12, 0.35 + n.volume * 0.5, n.track === 14 ? 3 : 1);
+      else if (n.track >= 13 || n.track === 4) {
+        const lit = this.lightPitch(n.note % 12, 0.35 + n.volume * 0.5, n.track === 14 ? 3 : 1);
+        // the music draws its own constellations: each note's star threaded to the last one's
+        const chance = this.look.threads * (n.track === 4 ? 0.15 : n.track === 13 ? 0.5 : 1);
+        if (lit >= 0 && Math.random() < chance) {
+          const last = this.lastLit.get(n.track) ?? -1;
+          if (last >= 0) {
+            this.threads = addThread(this.threads, {
+              a: last,
+              b: lit,
+              born: f.now,
+              life: 4000 + 3000 * this.look.threads,
+              hue: pcHue(n.note % 12),
+            });
+          }
+        }
+        if (lit >= 0) this.lastLit.set(n.track, lit);
+      }
     }
   }
 
-  /** Light `count` visible stars of a pitch class */
-  private lightPitch(pc: number, amount: number, count: number) {
+  /** Where each star is drawn: pushed by click waves, pulled by a held finger */
+  private displace(now: number) {
+    const reach = 220 * this.dpr;
+    const hold = this.holdPoint;
+    const pullRadius = 300 * this.dpr;
+    for (let i = 0; i < this.stars.length; i++) {
+      const p = this.projected[i];
+      let x = p.x;
+      let y = p.y;
+      for (const r of this.ripples) {
+        const dx = p.x - r.x;
+        const dy = p.y - r.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const push = wavePush(d, (now - r.born) / RIPPLE_MS, reach) * 24 * this.dpr;
+        x += (dx / d) * push;
+        y += (dy / d) * push;
+      }
+      if (hold && this.holdStrength > 0.01) {
+        const pull = gravityPull(Math.hypot(hold.x - x, hold.y - y), pullRadius, this.holdStrength);
+        if (pull > 0) {
+          x += (hold.x - x) * pull;
+          y += (hold.y - y) * pull;
+          this.light(i, Math.min(1, pull * 2.5));
+        }
+      }
+      this.drawnX[i] = x;
+      this.drawnY[i] = y;
+    }
+  }
+
+  private drawThreads(now: number) {
+    this.threads = liveThreads(this.threads, now);
+    const ctx = this.ctx;
+    ctx.lineWidth = this.dpr;
+    for (const t of this.threads) {
+      const a = this.projected[t.a];
+      const b = this.projected[t.b];
+      if (!a?.visible || !b?.visible) continue;
+      const alpha = threadAlpha(t, now) * 0.45;
+      if (alpha < 0.01) continue;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = `hsl(${t.hue}, 80%, 75%)`;
+      ctx.beginPath();
+      ctx.moveTo(this.drawnX[t.a], this.drawnY[t.a]);
+      ctx.lineTo(this.drawnX[t.b], this.drawnY[t.b]);
+      ctx.stroke();
+    }
+  }
+
+  /** Light `count` visible stars of a pitch class; the last one lit, or -1 */
+  private lightPitch(pc: number, amount: number, count: number): number {
     const W = this.canvas.width;
     const H = this.canvas.height;
+    let last = -1;
     for (let tries = 0, lit = 0; tries < 40 && lit < count; tries++) {
       const i = Math.floor(Math.random() * this.stars.length);
       const p = this.projected[i];
       if (this.stars[i].pc !== pc || !p?.visible || p.x < 0 || p.y < 0 || p.x > W || p.y > H)
         continue;
       this.light(i, amount);
+      last = i;
       lit++;
     }
+    return last;
   }
 
   private drawGas(f: SkyFrame, groove: number, peak: number) {
@@ -288,7 +459,8 @@ export class Sky {
     const glow = clamp((f.energy - 1.3) / 3.7, 0, 1);
     const faint = 0.015 + 0.035 * f.awake;
     // in the drum'n'bass every kick makes the gas flash
-    const level = faint + glow * 0.13 + this.breath * 0.06 * glow + this.hit * 0.07 * peak;
+    const level =
+      faint + glow * 0.13 + this.breath * 0.06 * glow + this.hit * 0.07 * peak + this.flash * 0.22;
     const t = f.now;
     for (const c of this.clouds) {
       const x = (c.x + Math.sin(t * c.speed + c.phase) * 0.15 + this.offset.x * 0.0004) * w;
@@ -335,6 +507,14 @@ export class Sky {
   private sprite(hue: number): HTMLCanvasElement {
     return this.sprites[spriteIndex(hue)] ?? this.sprites[0];
   }
+}
+
+function easeLook(from: StageLook, to: StageLook, t: number): StageLook {
+  return {
+    threads: from.threads + (to.threads - from.threads) * t,
+    streaks: from.streaks + (to.streaks - from.streaks) * t,
+    inhale: from.inhale + (to.inhale - from.inhale) * t,
+  };
 }
 
 function spriteIndex(hue: number): number {

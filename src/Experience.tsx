@@ -11,6 +11,8 @@ const TONE_GAP_MS = 220;
 const NEW_TURN_MS = 450;
 /** A touch that moves less than this is a tap */
 const TAP_PX = 12;
+/** Pressed this long without moving: a hold, the stars are pulled in */
+const HOLD_MS = 380;
 
 export function Experience() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -42,6 +44,36 @@ export function Experience() {
     let entered = false;
     let touchedSky = false;
     const touches = new Map<number, { x: number; y: number; moved: number }>();
+    /** The pointer being pressed, until it moves away or becomes a hold */
+    let press: { id: number; x: number; y: number; timer: number } | null = null;
+    let holding: { id: number; release: () => void; ticks: number } | null = null;
+
+    const startHold = (id: number, x: number, y: number) => {
+      sky.hold(x, y);
+      const release = music.holdTone(1 - y / window.innerHeight, harmony);
+      const ticks = window.setInterval(() => music.gesture('hover', performance.now()), 400);
+      holding = { id, release, ticks };
+    };
+    const endHold = () => {
+      if (!holding) return false;
+      holding.release();
+      window.clearInterval(holding.ticks);
+      holding = null;
+      sky.hold(null);
+      return true;
+    };
+    const pressAt = (id: number, x: number, y: number) => {
+      if (press) window.clearTimeout(press.timer);
+      const timer = window.setTimeout(() => {
+        if (press?.id === id) startHold(id, press.x, press.y);
+        press = null;
+      }, HOLD_MS);
+      press = { id, x, y, timer };
+    };
+    const cancelPress = () => {
+      if (press) window.clearTimeout(press.timer);
+      press = null;
+    };
 
     const resize = () =>
       sky.resize(window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1));
@@ -72,7 +104,10 @@ export function Experience() {
         return;
       }
       sky.light(star, star === hovered ? 0.5 : 0.75);
-      if (star !== hovered) music.gesture('hover', now);
+      if (star !== hovered) {
+        music.gesture('hover', now);
+        sky.touchStar(star);
+      }
       if (entered) touch();
       hovered = star;
       const last = sung.get(star) ?? Number.NEGATIVE_INFINITY;
@@ -98,6 +133,17 @@ export function Experience() {
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (holding?.id === e.pointerId) {
+        // the held finger drags its pull through the sky
+        sky.hold(e.clientX, e.clientY);
+        near(e.clientX, e.clientY);
+        return;
+      }
+      if (
+        press?.id === e.pointerId &&
+        Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_PX
+      )
+        cancelPress();
       if (e.pointerType === 'touch') {
         const t = touches.get(e.pointerId);
         if (t) {
@@ -115,13 +161,23 @@ export function Experience() {
       if (e.pointerType === 'touch') {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
         near(e.clientX, e.clientY);
+        pressAt(e.pointerId, e.clientX, e.clientY);
         return;
       }
-      if (e.button === 0) click(e.clientX, e.clientY);
+      if (e.button === 0) {
+        click(e.clientX, e.clientY);
+        pressAt(e.pointerId, e.clientX, e.clientY);
+      }
     };
     const onPointerUp = (e: PointerEvent) => {
       const t = touches.get(e.pointerId);
       touches.delete(e.pointerId);
+      if (press?.id === e.pointerId) cancelPress();
+      // a hold ends with its release; only a short touch is a tap
+      if (holding?.id === e.pointerId) {
+        endHold();
+        return;
+      }
       if (t && t.moved <= TAP_PX) click(e.clientX, e.clientY);
     };
     const onWheel = (e: WheelEvent) => {
@@ -147,8 +203,8 @@ export function Experience() {
     const noMenu = (e: Event) => e.preventDefault();
     window.addEventListener('contextmenu', noMenu);
     canvas.addEventListener('pointerdown', onPointerDown);
-    canvas.addEventListener('pointerup', onPointerUp);
-    canvas.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     canvas.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', resize);
@@ -181,16 +237,18 @@ export function Experience() {
     };
     frame = requestAnimationFrame(loop);
 
-    if (import.meta.env.DEV || options.debug) Object.assign(window, { __music: music });
+    if (import.meta.env.DEV || options.debug) Object.assign(window, { __music: music, __sky: sky });
 
     return () => {
       cancelAnimationFrame(frame);
+      cancelPress();
+      endHold();
       window.clearTimeout(hintTimer);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('contextmenu', noMenu);
       canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', resize);
