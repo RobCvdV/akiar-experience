@@ -69,3 +69,43 @@ export function clickArpeggio(
   }
   return out;
 }
+
+/**
+ * Drawing across the stars plays a line: each tone steps on from the last
+ * (one scale step, now and then two) through the harmony, up while the hand
+ * goes up the sky, down while it goes down, wandering on a level line; it
+ * leans back toward the register of where the hand is. `rise` is the change
+ * in height since the last star (-1..1); `previous` null starts a phrase.
+ */
+export function drawnNote(
+  previous: number | null,
+  pcs: readonly number[],
+  height: number,
+  rise: number,
+  random: () => number,
+): PhraseNote {
+  const notes = harmonyNotes(pcs, 55, 98);
+  const velocity = 100 + Math.floor(random() * 22);
+  if (notes.length === 0) return { note: 69, delayRows: 0, rows: 3, velocity };
+  const [lo, hi] = register(height, 7);
+  const inRegister = notes.filter((n) => n >= lo && n <= hi);
+  if (previous === null) {
+    const pool = inRegister.length ? inRegister : notes;
+    return { note: pool[Math.floor(random() * pool.length)], delayRows: 0, rows: 3, velocity };
+  }
+  // where the last tone sits among the harmony's notes
+  let at = 0;
+  for (let i = 0; i < notes.length; i++)
+    if (Math.abs(notes[i] - previous) < Math.abs(notes[at] - previous)) at = i;
+  let direction = rise > 0.02 ? 1 : rise < -0.02 ? -1 : random() < 0.5 ? 1 : -1;
+  // drifted out of the hand's register: step back toward it
+  if (notes[at] > hi) direction = -1;
+  if (notes[at] < lo) direction = 1;
+  const step = random() < 0.75 ? 1 : 2;
+  // at the end of the range the line turns back
+  let next = at + direction * step;
+  if (next < 0 || next >= notes.length) next = at - direction * step;
+  next = Math.max(0, Math.min(notes.length - 1, next));
+  if (next === at) next = at > 0 ? at - 1 : at + 1;
+  return { note: notes[next], delayRows: 0, rows: 3, velocity };
+}

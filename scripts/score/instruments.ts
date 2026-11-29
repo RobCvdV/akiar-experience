@@ -258,14 +258,16 @@ const SPECS: Record<InstrumentName, Spec> = {
     },
   },
   // A star under the pointer: a soft glassy tone that blooms.
+  // The drawn line: a clear glass bell with a bright strike, so it stands
+  // out over the music; the echo carries it on.
   Star: {
     voices: 4,
-    level: 0.25,
+    level: 0.65,
     body: (b) => {
       const carrier = b.add('dxop', { ratio: 1 });
-      const mod = b.add('dxop', { ratio: 2 });
-      b.wire(vca(b, mod, env(b, 0.08, 0.8, 0.2, 1), 0.7), carrier, 'mod');
-      widen(b, vca(b, carrier, env(b, 0.06, 1.1, 0.35, 1.6)), 1.7);
+      const mod = b.add('dxop', { ratio: 3 });
+      b.wire(vca(b, mod, env(b, 0.002, 0.35, 0.12, 0.4), 1.1), carrier, 'mod');
+      widen(b, vca(b, carrier, env(b, 0.004, 0.7, 0.3, 0.9)), 1.5);
     },
   },
   // A click's arpeggio: a bright, short pluck that the echo carries away.

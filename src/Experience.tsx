@@ -5,13 +5,17 @@ import { twoFingers } from './visuals/gestures';
 import { Sky } from './visuals/Sky';
 
 /** A star sings again only after this */
-const STAR_COOLDOWN_MS = 2600;
-/** At most one star tone this often */
-const TONE_GAP_MS = 220;
+const STAR_COOLDOWN_MS = 900;
+/** At most one star tone this often (the notes land on sixteenths anyway) */
+const TONE_GAP_MS = 120;
 /** A scroll this long after the last one is a new gesture: a new axis */
 const NEW_TURN_MS = 450;
 /** A touch that moves less than this is a tap */
 const TAP_PX = 12;
+/** While drawing, a tone every this many px the hand travels */
+const DRAW_STEP_PX = 40;
+/** While drawing, a star this near the hand joins the line */
+const DRAW_REACH_PX = 90;
 /** Pressed this long without moving: a hold, the stars are pulled in */
 const HOLD_MS = 380;
 
@@ -38,6 +42,9 @@ export function Experience() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sung = new Map<number, number>();
     let lastTone = 0;
+    let lastHeight = 0.5;
+    /** Where the drawing hand was, and how far it went since its last tone */
+    let pen = { x: 0, y: 0, travelled: 0, down: false };
     let lastTurn = 0;
     let harmony: number[] = [];
     let hovered = -1;
@@ -96,6 +103,34 @@ export function Experience() {
       setHint(false);
     };
 
+    /** A tone of the line being drawn, from the star at hand or else the hand's height */
+    const sing = (height: number, now: number) => {
+      lastTone = now;
+      music.star(height, harmony, height - lastHeight, now);
+      lastHeight = height;
+    };
+
+    /** One finger or the held left button draws: a tone every stretch of the way */
+    const draw = (x: number, y: number) => {
+      const now = performance.now();
+      if (!pen.down) pen = { x, y, travelled: DRAW_STEP_PX, down: true };
+      pen.travelled += Math.hypot(x - pen.x, y - pen.y);
+      pen.x = x;
+      pen.y = y;
+      if (pen.travelled < DRAW_STEP_PX || now - lastTone < TONE_GAP_MS) return;
+      pen.travelled = 0;
+      const star = sky.starAt(x, y, DRAW_REACH_PX);
+      if (star >= 0) {
+        sky.light(star, 1);
+        sky.touchStar(star);
+        sung.set(star, now);
+        sing(sky.heightOf(star), now);
+      } else {
+        sing(1 - y / window.innerHeight, now);
+      }
+      music.gesture('hover', now);
+    };
+
     const near = (x: number, y: number) => {
       const now = performance.now();
       music.gesture('move', now);
@@ -111,12 +146,13 @@ export function Experience() {
       }
       if (entered) touch();
       hovered = star;
+      // hovering sings a star it passes; while drawing, `draw` sings instead
       const last = sung.get(star) ?? Number.NEGATIVE_INFINITY;
-      if (now - last > STAR_COOLDOWN_MS && now - lastTone > TONE_GAP_MS) {
+      if (!pen.down && now - last > STAR_COOLDOWN_MS && now - lastTone > TONE_GAP_MS) {
         sung.set(star, now);
-        lastTone = now;
         sky.light(star, 1);
-        music.star(sky.heightOf(star), harmony);
+        // the line goes up or down with the hand, from the star sung before
+        sing(sky.heightOf(star), now);
       }
     };
 
@@ -181,6 +217,9 @@ export function Experience() {
       }
       // one finger or the mouse only draws: it lights stars and threads them
       near(e.clientX, e.clientY);
+      const pressing = e.pointerType === 'touch' ? touches.size === 1 : (e.buttons & 1) === 1;
+      if (pressing && entered && !holding) draw(e.clientX, e.clientY);
+      else pen.down = false;
     };
     const onPointerDown = (e: PointerEvent) => {
       touch();
@@ -207,6 +246,7 @@ export function Experience() {
       }
     };
     const onPointerUp = (e: PointerEvent) => {
+      pen.down = false;
       if (rolling?.id === e.pointerId) {
         rolling = null;
         sky.letGo();

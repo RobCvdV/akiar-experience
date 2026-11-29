@@ -20,9 +20,9 @@ import {
   initialEngagement,
   isIdle,
 } from './engagement';
-import { clickArpeggio, type PhraseNote, starTone } from './phrases';
+import { clickArpeggio, drawnNote, type PhraseNote, starTone } from './phrases';
 import { DEFAULT_HARMONY, harmonyAt, notesAt, type StartedNote } from './score';
-import { easeBpm, targetBpm } from './tempo';
+import { easeBpm, rowsToSixteenth, targetBpm } from './tempo';
 
 export const SCORE_URL = `${import.meta.env.BASE_URL}music/akiar.synthor`;
 
@@ -55,6 +55,8 @@ const SILENT: Heard = {
 };
 
 const PROGRESS_EVERY_MS = 400;
+/** A pause this long in drawing starts a new phrase */
+const PHRASE_GAP_MS = 1500;
 /** How often the eased tempo is sent to the player */
 const TEMPO_EVERY_MS = 150;
 const IDLE_NUDGE_MS = 20000;
@@ -75,6 +77,8 @@ export class Music {
   private lastSection: string | null = null;
   private lastRow: { cue: string; row: number } | null = null;
   private energy = 0;
+  /** The line being drawn: its last tone and when */
+  private line = { note: 0, at: Number.NEGATIVE_INFINITY };
   private bpm = 0;
   private sentBpm = 0;
   private lastTempoAt = 0;
@@ -140,8 +144,16 @@ export class Music {
   }
 
   /** A star near the pointer steps out of the harmony; `height` 0 (bottom)..1 (top) */
-  star(height: number, harmony: number[]) {
-    this.play('Star', [starTone(harmony, height, Math.random)]);
+  /**
+   * A star the hand draws through: the next tone of the line being drawn,
+   * on the music's next sixteenth. `rise` is the change in height since the
+   * last star; a pause starts a new phrase.
+   */
+  star(height: number, harmony: number[], rise = 0, now = performance.now()) {
+    const previous = now - this.line.at < PHRASE_GAP_MS ? this.line.note : null;
+    const n = drawnNote(previous, harmony, height, rise, Math.random);
+    this.line = { note: n.note, at: now };
+    this.play('Star', [n], true);
   }
 
   /** A held finger: a tone of the harmony that sounds until `release` */
@@ -160,16 +172,18 @@ export class Music {
     return phrase.length;
   }
 
-  private play(instrument: string, phrase: PhraseNote[]) {
+  private play(instrument: string, phrase: PhraseNote[], onSixteenth = false) {
     if (!this.conductor || this.muted) return;
     const player = this.player;
     if (!player) return;
     // phrases count in sixths of a beat; the song may have finer rows
-    const k = (this.doc?.tempo.linesPerBeat ?? 6) / 6;
+    const lpb = this.doc?.tempo.linesPerBeat ?? 6;
+    const k = lpb / 6;
+    const wait = onSixteenth ? rowsToSixteenth(player.position()?.row ?? null, lpb) : 0;
     for (const n of phrase) {
       player.playNote(instrument, n.note, {
         at: 'row',
-        delayRows: n.delayRows * k,
+        delayRows: wait + n.delayRows * k,
         rows: n.rows * k,
         velocity: n.velocity,
       });

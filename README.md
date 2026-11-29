@@ -55,8 +55,11 @@ The page opens on a quiet cue, "tik/klik om te luisteren" (tap/click to listen):
 the browser play audio (iOS only allows it inside a tap), so the audio
 context is made right there and the tap plays the first arpeggio.
 
-Interaction: one finger or the mouse draws: near a star it plays a tone, and
-touching star after star draws a constellation of threads that slowly fade.
+Interaction: one finger, or the mouse with its left button held, draws a
+melody: a tone on every sixteenth while the hand moves, stepping up as it
+rises and down as it falls through the harmony of the moment; the stars it
+passes light up and are threaded into a constellation that slowly fades.
+Hovering without a button plays a star now and then as it passes.
 Click or tap: an arpeggio and a shockwave that pushes the stars aside. Press
 and hold: a gravity well (the stars around the finger are pulled in and light
 up, a held tone sounds; drag it through the sky). Steering is separate, so

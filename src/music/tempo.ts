@@ -40,3 +40,15 @@ export function easeBpm(current: number, target: number, dt: number): number {
   const limit = (MAX_BPM_PER_SECOND * dt) / 1000;
   return current + Math.max(-limit, Math.min(limit, eased));
 }
+
+/**
+ * Rows to wait, counted from the next row (the player first waits for the
+ * next row, then this many more), so a note lands on a sixteenth. 0 without
+ * a clock.
+ */
+export function rowsToSixteenth(row: number | null, linesPerBeat: number): number {
+  if (row === null) return 0;
+  const sixteenth = linesPerBeat / 4;
+  const next = Math.ceil(row);
+  return (sixteenth - (next % sixteenth)) % sixteenth;
+}

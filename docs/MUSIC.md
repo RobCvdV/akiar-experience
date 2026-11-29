@@ -47,6 +47,10 @@ arpeggio going up), `fall` (going down). None of them is a snare roll.
 
 ### Tracks (the same in every pattern)
 
+Star (the drawn line, tracks 16–17) is a clear glass bell at the lead's
+loudness, so a drawn melody stands out; `drawnNote` (`src/music/phrases.ts`)
+steps it through the harmony with the hand, on the music's sixteenths.
+
 1 Kick · 2 Brush (the snare in the drum'n'bass) · 3 Ride (the hats in the
 drum'n'bass) · 4 Tick (**Seq** in the drum'n'bass stages) · 5 Bass · 6–9 Nebula (pads) · 10–12 Rhodes ·
 13 Glass (arp) · 14 Dream (lead) · 15 Shimmer (bells) · 16–17 Star · 18–20

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { easeBpm, MAX_BPM_PER_SECOND, SECTION_BPM, targetBpm } from './tempo';
+import { easeBpm, MAX_BPM_PER_SECOND, rowsToSixteenth, SECTION_BPM, targetBpm } from './tempo';
 
 describe('tempo', () => {
   it('warms up from the void, and holds a slow pulse the drum and bass doubles', () => {
@@ -30,5 +30,17 @@ describe('tempo', () => {
 
   it('slows down the same way', () => {
     expect(easeBpm(88, 80, 1000)).toBeCloseTo(88 - MAX_BPM_PER_SECOND, 6);
+  });
+});
+
+describe('the next sixteenth', () => {
+  it('counts from the next row (24 rows a beat: a sixteenth is 6)', () => {
+    // at row 12.2 the next row is 13: five more to 18
+    expect(rowsToSixteenth(12.2, 24)).toBe(5);
+    expect(rowsToSixteenth(17.6, 24)).toBe(0);
+    expect(rowsToSixteenth(11.5, 24)).toBe(0);
+    expect(rowsToSixteenth(null, 24)).toBe(0);
+    for (const row of [0.3, 5.9, 13, 22.4])
+      expect((Math.ceil(row) + rowsToSixteenth(row, 24)) % 6).toBe(0);
   });
 });
