@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { audioOptions } from './music/audioOptions';
 import { Music } from './music/Music';
+import { twoFingers } from './visuals/gestures';
 import { Sky } from './visuals/Sky';
 
 /** A star sings again only after this */
@@ -132,6 +133,13 @@ export function Experience() {
       music.gesture('scroll', now, Math.min(3, Math.abs(amount) / 60));
     };
 
+    /** Two or more fingers down: they steer the sky, and none of them taps */
+    let steering = false;
+    /** The right mouse button held: it rolls the sky */
+    let rolling: { id: number; x: number; y: number } | null = null;
+
+    const steer = (strength: number) => music.gesture('scroll', performance.now(), strength);
+
     const onPointerMove = (e: PointerEvent) => {
       if (holding?.id === e.pointerId) {
         // the held finger drags its pull through the sky
@@ -139,29 +147,58 @@ export function Experience() {
         near(e.clientX, e.clientY);
         return;
       }
+      if (rolling?.id === e.pointerId) {
+        sky.roll(e.clientX - rolling.x, e.clientY - rolling.y);
+        steer(Math.hypot(e.clientX - rolling.x, e.clientY - rolling.y) / 20);
+        rolling = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        return;
+      }
       if (
         press?.id === e.pointerId &&
         Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_PX
       )
         cancelPress();
-      if (e.pointerType === 'touch') {
-        const t = touches.get(e.pointerId);
-        if (t) {
-          const d = Math.hypot(e.clientX - t.x, e.clientY - t.y);
-          t.moved += d;
-          if (t.moved > TAP_PX) turn(d * 2);
-          t.x = e.clientX;
-          t.y = e.clientY;
+      const t = e.pointerType === 'touch' ? touches.get(e.pointerId) : undefined;
+      if (t) {
+        const before = { x: t.x, y: t.y };
+        t.moved += Math.hypot(e.clientX - t.x, e.clientY - t.y);
+        t.x = e.clientX;
+        t.y = e.clientY;
+        if (steering) {
+          // two fingers: roll with their midpoint, turn with their twist, zoom with their spread
+          const other = [...touches.entries()].find(([id]) => id !== e.pointerId)?.[1];
+          if (other) {
+            const g = twoFingers(before, other, { x: t.x, y: t.y }, other);
+            sky.roll(g.dx, g.dy);
+            sky.twist(g.twist);
+            sky.pinch(g.scale);
+            steer(
+              Math.hypot(g.dx, g.dy) / 20 + Math.abs(g.twist) * 10 + Math.abs(g.scale - 1) * 20,
+            );
+          }
+          return;
         }
       }
+      // one finger or the mouse only draws: it lights stars and threads them
       near(e.clientX, e.clientY);
     };
     const onPointerDown = (e: PointerEvent) => {
       touch();
       if (e.pointerType === 'touch') {
         touches.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
+        if (touches.size >= 2) {
+          // a second finger: steering, not drawing; the first finger's press or hold ends
+          steering = true;
+          cancelPress();
+          endHold();
+          return;
+        }
         near(e.clientX, e.clientY);
         pressAt(e.pointerId, e.clientX, e.clientY);
+        return;
+      }
+      if (e.button === 2) {
+        rolling = { id: e.pointerId, x: e.clientX, y: e.clientY };
         return;
       }
       if (e.button === 0) {
@@ -170,6 +207,11 @@ export function Experience() {
       }
     };
     const onPointerUp = (e: PointerEvent) => {
+      if (rolling?.id === e.pointerId) {
+        rolling = null;
+        sky.letGo();
+        return;
+      }
       const t = touches.get(e.pointerId);
       touches.delete(e.pointerId);
       if (press?.id === e.pointerId) cancelPress();
@@ -178,11 +220,23 @@ export function Experience() {
         endHold();
         return;
       }
+      if (steering) {
+        // the gesture ends when the last finger lifts; no tap comes of it
+        if (touches.size === 0) steering = false;
+        if (touches.size < 2) sky.letGo();
+        return;
+      }
       if (t && t.moved <= TAP_PX) click(e.clientX, e.clientY);
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      turn(Math.hypot(e.deltaX, e.deltaY) * (e.deltaMode === 1 ? 30 : 1));
+      // a trackpad pinch arrives as a wheel with ctrl; a scroll turns the sky, gently
+      if (e.ctrlKey) {
+        sky.pinch(Math.exp(-e.deltaY * 0.01));
+        steer(Math.abs(e.deltaY) / 20);
+        return;
+      }
+      turn(Math.hypot(e.deltaX, e.deltaY) * (e.deltaMode === 1 ? 30 : 1) * 0.5);
     };
     const onKey = (e: KeyboardEvent) => {
       if (!entered) return; // the entry button takes enter and space itself

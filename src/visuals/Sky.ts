@@ -19,6 +19,7 @@ import {
   threadAlpha,
   wavePush,
 } from './effects';
+import { rollAxis, twistAxis, zoomBy } from './gestures';
 import {
   axisAngle,
   easeHue,
@@ -114,6 +115,10 @@ export class Sky {
   private look: StageLook = stageLook(null);
   private section: string | null = null;
   private zoom = 1;
+  /** The listener's own zoom (pinch) */
+  private userZoom = 1;
+  /** The last hand turn, for the drift it leaves when let go */
+  private lastRoll: { axis: Vec3; angle: number; at: number } | null = null;
   private flash = 0;
 
   private canvas: HTMLCanvasElement;
@@ -159,6 +164,38 @@ export class Sky {
     this.spin = clamp(this.spin + this.spinDir * a * 0.00004, -0.004, 0.004);
     this.offset.vx += this.drift[0] * a * 0.004;
     this.offset.vy += this.drift[1] * a * 0.004;
+  }
+
+  /** A drag by hand (css px): the sky rolls like a ball under the fingers, as far as they move */
+  roll(dx: number, dy: number) {
+    const r = rollAxis(dx, dy);
+    if (!r) return;
+    this.orientation = normalize(multiply(axisAngle(r.axis, r.angle), this.orientation));
+    this.spin = 0;
+    this.lastRoll = { ...r, at: this.lastNow };
+  }
+
+  /** Two fingers turned (radians, clockwise on screen): the sky turns with them about its centre */
+  twist(angle: number) {
+    if (Math.abs(angle) < 1e-4) return;
+    const t = twistAxis(angle);
+    this.orientation = normalize(multiply(axisAngle(t.axis, t.angle), this.orientation));
+  }
+
+  /** Two fingers spread (> 1) or pinched (< 1) */
+  pinch(scale: number) {
+    this.userZoom = zoomBy(this.userZoom, scale);
+  }
+
+  /** The hand lets go: a quick last move leaves the sky drifting on, slowing down */
+  letGo() {
+    const r = this.lastRoll;
+    this.lastRoll = null;
+    if (!r || this.lastNow - r.at > 80) return;
+    this.spinAxis = r.axis;
+    this.spinDir = 1;
+    // a gentle drift on, never a spin: at most about a sixteenth of a turn a second
+    this.spin = clamp((r.angle / 16) * 0.25, 0, 0.0004);
   }
 
   /** The star under (x, y) in css px, or -1 */
@@ -267,7 +304,7 @@ export class Sky {
     ctx.drawImage(this.gas, 0, 0, W, H);
 
     // stars
-    const focal = Math.min(W, H) * 0.9 * this.zoom;
+    const focal = Math.min(W, H) * 0.9 * this.zoom * this.userZoom;
     const cx = W / 2 + this.offset.x * this.dpr;
     const cy = H / 2 + this.offset.y * this.dpr;
     const t = f.now / 1000;

@@ -45,6 +45,7 @@ Settings → Pages → Source: **GitHub Actions**.
 | `src/music/tempo.ts` | Pure: each stage's tempo, eased so the music speeds up and slows down gradually |
 | `src/music/phrases.ts` | Pure: a star's tone and a click's arpeggio in the harmony of the moment |
 | `src/visuals/effects.ts` | Pure: threads between stars, the shockwave's push, the hold's pull, and what each stage shows |
+| `src/visuals/gestures.ts` | Pure: what two fingers do (pan, twist, pinch) and how a drag rolls the sky |
 | `src/visuals/space.ts` | Pure: stars, quaternion rotation, projection, pitch-class colours |
 | `src/visuals/Sky.ts` | Draws the gas, waves, stars and ripples from each frame's state |
 | `scripts/score/` | Writes the synthor score: instruments, harmony, patterns, game settings |
@@ -54,12 +55,15 @@ The page opens on a quiet cue, "tik/klik om te luisteren" (tap/click to listen):
 the browser play audio (iOS only allows it inside a tap), so the audio
 context is made right there and the tap plays the first arpeggio.
 
-Interaction: hover or touch near a star (a tone; touching star after star
-draws a constellation of threads that slowly fade), click or tap (an
-arpeggio and a shockwave that pushes the stars aside), press and hold (a
-gravity well: the stars around the finger are pulled in and light up, a held
-tone sounds; drag it through the sky), scroll, swipe or arrow keys (turn the
-sky), space or enter (an arpeggio somewhere). The button bottom right mutes. `?debug` shows the audio settings,
+Interaction: one finger or the mouse draws: near a star it plays a tone, and
+touching star after star draws a constellation of threads that slowly fade.
+Click or tap: an arpeggio and a shockwave that pushes the stars aside. Press
+and hold: a gravity well (the stars around the finger are pulled in and light
+up, a held tone sounds; drag it through the sky). Steering is separate, so
+drawing never spins the sky: two fingers roll it with their move, turn it
+with their twist and zoom with their spread; on a computer the right mouse
+button rolls it, a trackpad pinch zooms, and a scroll or the arrow keys turn
+it gently. Space or enter plays an arpeggio somewhere. The button bottom right mutes. `?debug` shows the audio settings,
 frame rate and section; `?latency=…` tries another buffer size (see
 `docs/MUSIC.md`, CPU). Reduced-motion preferences calm the
 movement down.
