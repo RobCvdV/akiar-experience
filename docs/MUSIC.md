@@ -31,10 +31,10 @@ Em9 – F#m7, Gmaj9 – F#m9 – Em11 – Dmaj9).
 | `bloom` | 2.9 | 87 | Transition into the dream: a rising, speeding arpeggio, swelling brushes |
 | `dream` | 3.1 | 88 | Prog B with everything and the dream lead's melody |
 | `ignite` | 3.4 | 86 | Transition into the drum'n'bass, half time: a snare on three, the sub, hats and Seq's sixteenths coming in |
-| `orbit` | 3.8 | 86 | Two-step breaks (kick on one and the and of three, snare on two and four), sixteenth hats, the sub, Seq rolling, liquid Rhodes |
-| `current` | 4.3 | 87 | Rolling and jungle breaks with ghost snares, the Glass in three against four, soulful lead phrases |
+| `orbit` | 3.8 | 86 | A breakbeat (`grooves`): the backbeat on two and four, softer than a jungle snare; the variation in the kick figure and the hats; the sub, Seq rolling, liquid Rhodes |
+| `current` | 4.3 | 87 | The breakbeat changing more often (kick figures, eighth / sixteenth / galloping / open hats, a late four at a phrase's end), the Glass in three against four, soulful lead phrases |
 | `undertow` | 4.6 | 87 | The break before the peak: half time, then hats alone while Seq opens, then a jungle chop and two silent sixteenths before the drop. No roll |
-| `nova` | 5.0 | 87 | The peak: every break variation, the lead an octave up, the sub, Seq, Glass, Rhodes |
+| `nova` | 5.0 | 87 | The peak: the breakbeat at its most varied, the lead an octave up, the sub, Seq, Glass, Rhodes |
 | `breakdown` | 2.6 | 86 | No kick or snare: pads, a dim Seq, the Glass, the lead high; then the undertow again |
 | `afterglow` | 1.5 | 82 | After a peak: pads, echoes of the melody, bells |
 
@@ -103,6 +103,12 @@ teal → violet → magenta) and the notes struck since the last frame, minus
 the parts the DJ has faded or cut: the kick pulses the stars, brushes, ride and
 bass make the gas breathe, ticks, arp, lead and bells light stars of their
 pitch class.
+
+Stage by stage the sky changes too (`STAGE_LOOKS` in `src/visuals/effects.ts`):
+from `constellation` on, the music threads the stars its notes light into
+constellations; in the drum'n'bass the stars streak outward, further on every
+kick; in `undertow` the sky draws in, and on the drop into `nova` it bursts
+open with a flash; in `breakdown` the streaks go and the threads linger.
 
 ## CPU: what a phone can carry
 
